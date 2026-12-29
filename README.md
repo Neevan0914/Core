@@ -20,6 +20,8 @@ Open the printed URL and allow the camera. You can also pick a video file instea
 
 Browsers only allow camera access on `localhost` or over HTTPS. To use it on a phone, run `npm run build` and put `dist/` on any static HTTPS host.
 
+For a single file you can open directly or send to someone, run `npm run build:single` and use `dist-single/core-workout.html`. Open it in desktop Chrome or Edge.
+
 ## Camera setup
 
 - **Side-on, whole body in frame:** push-ups, squats, jump squats, plank, glute bridge

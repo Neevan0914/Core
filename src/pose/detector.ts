@@ -1,7 +1,18 @@
-import { FilesetResolver, PoseLandmarker } from '@mediapipe/tasks-vision';
+import { PoseLandmarker } from '@mediapipe/tasks-vision';
 import type { Landmark } from './body';
 
-const asset = (path: string) => new URL(path, document.baseURI).href;
+/**
+ * URL of a file in public/. The single-file build (scripts/build-single.mjs)
+ * embeds these in the page as gzipped base64, so look there first.
+ */
+async function asset(path: string): Promise<string> {
+  const embedded = document.getElementById(`asset:${path}`);
+  if (!embedded) return new URL(path, document.baseURI).href;
+  const bytes = Uint8Array.from(atob(embedded.textContent!.trim()), (c) => c.charCodeAt(0));
+  const unzipped = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+  const type = path.endsWith('.js') ? 'text/javascript' : path.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream';
+  return URL.createObjectURL(new Blob([await new Response(unzipped).arrayBuffer()], { type }));
+}
 
 export interface PoseDetector {
   /** `t` must increase from call to call. Returns null when nobody is in view. */
@@ -11,10 +22,15 @@ export interface PoseDetector {
 
 /** Loads the pose model. Everything runs on-device; no video leaves the browser. */
 export async function createDetector(): Promise<PoseDetector> {
-  const fileset = await FilesetResolver.forVisionTasks(asset('wasm'));
+  const [wasmLoaderPath, wasmBinaryPath, modelAssetPath] = await Promise.all([
+    asset('wasm/vision_wasm_internal.js'),
+    asset('wasm/vision_wasm_internal.wasm'),
+    asset('models/pose_landmarker_full.task'),
+  ]);
+  const fileset = { wasmLoaderPath, wasmBinaryPath };
   const create = (delegate: 'GPU' | 'CPU') =>
     PoseLandmarker.createFromOptions(fileset, {
-      baseOptions: { modelAssetPath: asset('models/pose_landmarker_full.task'), delegate },
+      baseOptions: { modelAssetPath, delegate },
       runningMode: 'VIDEO',
       numPoses: 1,
       minPoseDetectionConfidence: 0.6,
