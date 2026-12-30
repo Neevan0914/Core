@@ -11,13 +11,13 @@ const JOINTS = [...new Set(BONES.flat())];
 
 const COLOR: Record<Tone, string> = { neutral: '#ffffff', good: '#2fd37a', bad: '#ff4b3e' };
 
-export function drawSkeleton(canvas: HTMLCanvasElement, landmarks: Landmark[] | null, tone: Tone): void {
+export function drawSkeleton(canvas: HTMLCanvasElement, landmarks: readonly Landmark[] | null, tone: Tone): void {
   const ctx = canvas.getContext('2d')!;
   const { width: w, height: h } = canvas;
   ctx.clearRect(0, 0, w, h);
   if (!landmarks) return;
 
-  const seen = (i: number) => (landmarks[i].visibility ?? 1) >= 0.5;
+  const seen = (i: number) => (landmarks[i].visibility ?? 1) >= 0.2;
   const unit = Math.max(w, h) / 200;
   ctx.lineCap = 'round';
 

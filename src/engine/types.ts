@@ -1,4 +1,4 @@
-import type { Body } from '../pose/body';
+import type { Body, Plane } from '../pose/body';
 
 export type ExerciseId =
   | 'push-up' | 'jumping-jack' | 'squat' | 'jump-squat'
@@ -44,6 +44,8 @@ export interface ExerciseInfo {
   id: ExerciseId;
   name: string;
   kind: 'reps' | 'hold';
+  /** The plane the movement happens in, which decides when depth matters. */
+  plane: Plane;
   /** How to place the camera. */
   camera: string;
   /** What has to be right for it to count. */

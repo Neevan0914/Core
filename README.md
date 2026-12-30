@@ -24,24 +24,24 @@ For a single file you can open directly or send to someone, run `npm run build:s
 
 ## Camera setup
 
-- **Side-on, whole body in frame:** push-ups, squats, jump squats, plank, glute bridge
-- **Facing the camera, whole body in frame:** jumping jacks, side plank
+Get your whole body in frame and keep the camera still. The angle is flexible: joint positions are estimated in 3D, so side-on, diagonal and front-on views all work.
 
-Keep the camera still. The app asks you to turn or step back if it can't judge your form.
+- **Best from the side or diagonally:** push-ups, squats, jump squats, plank, glute bridge
+- **Best with your chest roughly facing the camera:** jumping jacks, side plank
 
 ## What counts as correct
 
 | Exercise | Requirements | Tuning |
 | --- | --- | --- |
-| Push-up | Elbows to about 90°, full lockout, no sagging or piked hips, straight legs | `pushUp.ts`, `horizontal.ts` |
+| Push-up | Elbows to about 90°, arms close to straight at the top, no sagging or piked hips, straight legs | `pushUp.ts`, `horizontal.ts` |
 | Jumping jack | Both arms overhead while feet are wide, then arms down and feet together | `jumpingJack.ts` |
-| Squat | Thighs about level with the floor, torso not folded forward, heels down, stand tall | `squat.ts` |
+| Squat | Thighs close to level with the floor, torso not folded forward, heels down, stand tall | `squat.ts` |
 | Jump squat | Squat depth and torso as above, then both feet leave the floor | `squat.ts` |
 | Plank | Shoulders, hips and ankles in line, shoulders over elbows or hands, straight legs | `plank.ts`, `horizontal.ts` |
 | Side plank | Hips up in line, shoulders stacked over the arm, straight legs | `sidePlank.ts` |
-| Glute bridge | Hips in line with shoulders and knees, knees bent 50 to 120° | `gluteBridge.ts` |
+| Glute bridge | Hips in line with shoulders and knees, knees bent 40 to 130° | `gluteBridge.ts` |
 
-Thresholds live in `src/exercises/`. A fault must persist (150 ms for reps, 400 ms for holds) before it counts, so estimator jitter isn't mistaken for bad form.
+Thresholds live in `src/exercises/`. A fault must persist (250 ms for reps, 450 ms for holds) before it counts, so estimator jitter isn't mistaken for bad form.
 
 ## Code layout
 

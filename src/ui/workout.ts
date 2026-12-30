@@ -1,6 +1,6 @@
 import type { Exercise, Snapshot, Tone, Tracker } from '../engine/types';
 import { saveSet } from '../history';
-import { Body, type Landmark } from '../pose/body';
+import { Body, type Landmark, type Pose } from '../pose/body';
 import { createDetector, type PoseDetector } from '../pose/detector';
 import { formatTime, h } from './dom';
 import type { Feedback } from './feedback';
@@ -251,9 +251,9 @@ export function renderWorkout(root: HTMLElement, exercise: Exercise, feedback: F
         canvas.height = video.videoHeight;
       }
       lastDetectorT = Math.max(lastDetectorT + 1, Math.round(now));
-      let landmarks: Landmark[] | null;
+      let pose: Pose | null;
       try {
-        landmarks = detector.detect(video, lastDetectorT);
+        pose = detector.detect(video, lastDetectorT);
       } catch (error) {
         console.error(error);
         detector.close();
@@ -263,16 +263,16 @@ export function renderWorkout(root: HTMLElement, exercise: Exercise, feedback: F
         showError('Tracking stopped unexpectedly.', () => void startCamera());
         return;
       }
-      const body = landmarks && new Body(landmarks, video.videoWidth / video.videoHeight);
+      const body = pose && new Body(pose, video.videoWidth / video.videoHeight, exercise.plane);
       // A file is timed by its own clock, so slow devices still measure it right.
       const t = fileUrl ? video.currentTime * 1000 : now;
-      show(tracker.update(body, t), landmarks, now);
+      show(tracker.update(body, t), pose?.image ?? null, now);
     }
     if (running && fileUrl && video.ended) finish();
     if (running) frameHandle = requestAnimationFrame(onFrame);
   }
 
-  function show(s: Snapshot, landmarks: Landmark[] | null, now: number): void {
+  function show(s: Snapshot, landmarks: readonly Landmark[] | null, now: number): void {
     latest = s;
     for (const event of s.events) {
       feedback.handle(event);

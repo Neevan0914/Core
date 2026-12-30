@@ -13,8 +13,8 @@ export interface HoldSpec {
 /** Correct form needed before the clock starts. */
 const READY_MS = 1000;
 /** Tolerance for estimator jitter. Never credited to the hold. */
-const FAULT_MS = 400;
-const LOST_MS = 800;
+const FAULT_MS = 450;
+const LOST_MS = 1200;
 
 const LOST: Fault = { id: 'lost', cue: 'Get your whole body in frame' };
 

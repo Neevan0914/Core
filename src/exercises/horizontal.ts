@@ -3,17 +3,14 @@ import { kneeAngle } from '../pose/body';
 import { dist, incline, sag } from '../pose/geometry';
 import type { Fault } from '../engine/types';
 
-/** Shoulders wider than this (relative to the torso) means not side-on. */
-export const SIDE_ON_MAX_OPENNESS = 0.55;
-
 /**
  * Allowed bend at the hip before a straight body counts as sagging or piking.
  * Uneven because MediaPipe places the hip joint high: on real footage a straight
  * body measures 5 to 20 degrees piked.
  */
-const MAX_SAG = 14;
-const MAX_PIKE = 30;
-const MIN_KNEE = 150;
+const MAX_SAG = 22;
+const MAX_PIKE = 38;
+const MIN_KNEE = 135;
 
 export const sideTorso = (s: Side) => Math.max(dist(s.shoulder, s.hip), 1e-6);
 

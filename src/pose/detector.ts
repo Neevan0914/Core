@@ -1,5 +1,5 @@
 import { PoseLandmarker } from '@mediapipe/tasks-vision';
-import type { Landmark } from './body';
+import type { Pose } from './body';
 
 /**
  * URL of a file in public/. The single-file build (scripts/build-single.mjs)
@@ -16,7 +16,7 @@ async function asset(path: string): Promise<string> {
 
 export interface PoseDetector {
   /** `t` must increase from call to call. Returns null when nobody is in view. */
-  detect(video: HTMLVideoElement, t: number): Landmark[] | null;
+  detect(video: HTMLVideoElement, t: number): Pose | null;
   close(): void;
 }
 
@@ -39,7 +39,10 @@ export async function createDetector(): Promise<PoseDetector> {
     });
   const landmarker = await create('GPU').catch(() => create('CPU'));
   return {
-    detect: (video, t) => landmarker.detectForVideo(video, t).landmarks[0] ?? null,
+    detect(video, t) {
+      const { landmarks, worldLandmarks } = landmarker.detectForVideo(video, t);
+      return landmarks[0] && worldLandmarks[0] ? { image: landmarks[0], world: worldLandmarks[0] } : null;
+    },
     close: () => landmarker.close(),
   };
 }

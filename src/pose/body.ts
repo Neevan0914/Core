@@ -7,6 +7,17 @@ export interface Landmark {
   visibility?: number;
 }
 
+/** What the model reports for one person in one frame. */
+export interface Pose {
+  /** Where joints appear in the picture. */
+  image: readonly Landmark[];
+  /** Estimated 3D positions in metres. y points down, z away from the camera. */
+  world: readonly Required<Point>[];
+}
+
+/** The plane an exercise moves in: bending seen from the side, or spreading seen from the front. */
+export type Plane = 'side' | 'front';
+
 export type Joint =
   | 'ear' | 'shoulder' | 'elbow' | 'wrist' | 'hip' | 'knee' | 'ankle' | 'heel' | 'toe';
 
@@ -20,36 +31,62 @@ export const LANDMARK_INDEX: Record<SideName, Record<Joint, number>> = {
 
 const JOINTS = Object.keys(LANDMARK_INDEX.left) as Joint[];
 
-/** Below this, MediaPipe is guessing where the joint is rather than seeing it. */
-const MIN_VISIBILITY = 0.5;
-/** Joints may sit marginally outside the frame before we stop trusting them. */
-const FRAME_MARGIN = 0.03;
+/**
+ * Low, because limbs partly hidden behind the body score 0.2 to 0.4 from the
+ * front and the 3D estimate is still usable there.
+ */
+const MIN_VISIBILITY = 0.2;
+/** Joints may sit a little outside the frame before we stop trusting them. */
+const FRAME_MARGIN = 0.08;
 
 export type Side = Record<Joint, Point> & { name: SideName };
 
+/** Ramps from 0 at `from` to 1 at `to`. */
+const ramp = (v: number, from: number, to: number) => Math.min(1, Math.max(0, (v - from) / (to - from)));
+
 /**
- * One frame of pose, in units of frame height so that angles are true angles
- * regardless of the video's aspect ratio.
+ * One frame of pose, measured for exercises that move in `plane`.
+ *
+ * Depth is the noisiest part of a single-camera estimate, but without it angles
+ * are only right from one viewpoint. So depth is blended in by how far the user
+ * is turned from the ideal view: none when square to it, all of it when not.
  */
 export class Body {
   readonly left: Side;
   readonly right: Side;
+  /** Joints as they appear in the picture, in frame heights. For movement against the ground. */
+  readonly picture: Record<SideName, Side>;
   readonly shoulders: Point;
   readonly hips: Point;
   /** Mid-shoulder to mid-hip length: our body-relative unit of measurement. */
   readonly torso: number;
+  /**
+   * Apparent shoulder width relative to torso length. Around 0.7 when the chest
+   * faces the camera, near 0 when the person is side-on.
+   */
+  readonly openness: number;
+  private readonly landmarks: readonly Landmark[];
 
-  constructor(private readonly landmarks: readonly Landmark[], aspect: number) {
-    const side = (name: SideName): Side => {
+  constructor(pose: Pose, aspect: number, plane: Plane) {
+    this.landmarks = pose.image;
+    const build = (name: SideName, point: (i: number) => Point): Side => {
       const out = { name } as Side;
-      for (const j of JOINTS) {
-        const l = landmarks[LANDMARK_INDEX[name][j]];
-        out[j] = { x: l.x * aspect, y: l.y };
-      }
+      for (const j of JOINTS) out[j] = point(LANDMARK_INDEX[name][j]);
       return out;
     };
-    this.left = side('left');
-    this.right = side('right');
+    const flat = (i: number): Point => ({ x: pose.image[i].x * aspect, y: pose.image[i].y });
+    this.picture = { left: build('left', flat), right: build('right', flat) };
+    const { left: l, right: r } = this.picture;
+    this.openness = dist(l.shoulder, r.shoulder) /
+      Math.max(dist(mid(l.shoulder, r.shoulder), mid(l.hip, r.hip)), 1e-6);
+
+    const depth = plane === 'side' ? ramp(this.openness, 0.15, 0.35) : 1 - ramp(this.openness, 0.3, 0.5);
+    const solid = (i: number): Point => {
+      const p = pose.world[i];
+      return { x: p.x, y: p.y, z: p.z * depth };
+    };
+    this.left = build('left', solid);
+    this.right = build('right', solid);
     this.shoulders = mid(this.left.shoulder, this.right.shoulder);
     this.hips = mid(this.left.hip, this.right.hip);
     this.torso = Math.max(dist(this.shoulders, this.hips), 1e-6);
@@ -57,14 +94,6 @@ export class Body {
 
   side(name: SideName): Side {
     return name === 'left' ? this.left : this.right;
-  }
-
-  /**
-   * Apparent shoulder width relative to torso length. Around 0.7 when the chest
-   * faces the camera, near 0 when the person is side-on.
-   */
-  get openness(): number {
-    return dist(this.left.shoulder, this.right.shoulder) / this.torso;
   }
 
   visibility(side: SideName, joints: readonly Joint[]): number {

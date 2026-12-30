@@ -3,35 +3,37 @@ import type { Exercise, Fault } from '../engine/types';
 import { type Body, kneeAngle, NearSide, type Joint } from '../pose/body';
 import { incline } from '../pose/geometry';
 import { FloorTracker } from './floor';
-import { SIDE_ON_MAX_OPENNESS, sideTorso } from './horizontal';
+import { sideTorso } from './horizontal';
 
-const JOINTS: Joint[] = ['shoulder', 'hip', 'knee', 'ankle', 'toe'];
+const JOINTS: Joint[] = ['shoulder', 'hip', 'knee', 'ankle'];
 
 export interface SquatMeasure {
   knee: number;
   /** Thigh angle above horizontal: about 90 standing, 0 at parallel, negative below it. */
   thigh: number;
-  /** Forward lean of the torso from vertical. */
+  /** Forward lean of the torso, compared with how the user looks standing. */
   lean: number;
   /** Steepening of the heel-to-toe line compared with standing: heels coming up. */
   heelLift: number;
-  /** Height of the feet above the floor, in torso lengths. */
+  /** Height of the body off the floor, in torso lengths. */
   air: number;
-  openness: number;
   upright: boolean;
 }
 
-const MAX_LEAN = 55;
-const MAX_HEEL_LIFT = 25;
+const MAX_LEAN = 60;
+const MAX_HEEL_LIFT = 35;
 const AIRBORNE = 0.12;
 const GROUNDED = 0.06;
 
-const isStanding = (m: Pick<SquatMeasure, 'knee' | 'thigh'>) => m.knee >= 158 && m.thigh >= 72;
+const isStanding = (m: Pick<SquatMeasure, 'knee' | 'thigh'>) => m.knee >= 143 && m.thigh >= 64;
 
 function createMeasure() {
   const near = new NearSide(JOINTS);
-  const floor = new FloorTracker();
+  const floor = { left: new FloorTracker(), right: new FloorTracker() };
   let flatFoot: number | null = null;
+  let standingLean: number | null = null;
+  let standingHip: number | null = null;
+  const settle = (old: number | null, now: number) => (old === null ? now : old + (now - old) * 0.1);
 
   return (body: Body, t: number): SquatMeasure | null => {
     const side = near.pick(body);
@@ -39,20 +41,32 @@ function createMeasure() {
     const s = body.side(side);
     const knee = kneeAngle(s);
     const thigh = incline(s.hip, s.knee) * (s.hip.y <= s.knee.y ? 1 : -1);
-    const air = floor.update(s, sideTorso(s), t);
+    const seen = body.picture[side];
+    const scale = sideTorso(seen);
+    // One foot's estimate often jumps about as people stand up, so a jump needs
+    // both feet off the floor and the hips above their standing height.
+    const feetUp = Math.min(
+      floor.left.update(body.picture.left, scale, t),
+      floor.right.update(body.picture.right, scale, t),
+    );
+    const hipsUp = standingHip === null ? 0 : (standingHip - seen.hip.y) / scale;
+    const air = Math.min(feetUp, hipsUp);
 
-    // Heel above toe is positive. Standing sets the baseline, since camera
-    // height tilts even a flat foot.
+    // Standing sets the baseline for both, since a camera that is low, high or
+    // tilted makes even an upright torso and a flat foot look slanted.
+    const lean = 90 - incline(s.shoulder, s.hip);
     const pitch = incline(s.heel, s.toe) * (s.heel.y <= s.toe.y ? 1 : -1);
     if (isStanding({ knee, thigh }) && air < GROUNDED) {
-      flatFoot = flatFoot === null ? pitch : flatFoot + (pitch - flatFoot) * 0.1;
+      flatFoot = settle(flatFoot, pitch);
+      standingLean = settle(standingLean, lean);
+      standingHip = settle(standingHip, seen.hip.y);
     }
 
     return {
       knee, thigh, air,
-      lean: 90 - incline(s.shoulder, s.hip),
-      heelLift: flatFoot === null ? 0 : pitch - flatFoot,
-      openness: body.openness,
+      lean: lean - Math.min(standingLean ?? 0, 30),
+      // Feet are too small to judge in depth, so only when seen from the side.
+      heelLift: flatFoot === null || body.openness > 0.45 || !body.sees(side, ['heel', 'toe']) ? 0 : pitch - flatFoot,
       upright: s.shoulder.y < s.hip.y && s.hip.y < s.ankle.y,
     };
   };
@@ -64,20 +78,18 @@ const leanFault = (m: SquatMeasure): Fault[] =>
 export const squatSpec: RepSpec<SquatMeasure> = {
   createMeasure,
   posture(m) {
-    if (!m.upright) return 'Stand up, side-on to the camera';
-    if (m.openness > SIDE_ON_MAX_OPENNESS) return 'Turn side-on to the camera';
-    return null;
+    return m.upright ? null : 'Stand up to start';
   },
   isStart: isStanding,
-  isAttempt: (m) => m.thigh < 58,
-  isEnd: (m) => m.thigh <= 18,
-  isReturning: (m) => m.thigh > 38,
+  isAttempt: (m) => m.thigh < 52,
+  isEnd: (m) => m.thigh <= 30,
+  isReturning: (m) => m.thigh > 42,
   faults(m) {
     const faults = leanFault(m);
     if (m.heelLift > MAX_HEEL_LIFT) faults.push({ id: 'heels', cue: 'Keep your heels down' });
     return faults;
   },
-  shortfall: () => 'Go deeper. Get your thighs level with the floor',
+  shortfall: () => 'Go deeper. Get your thighs close to level',
   incompleteReturn: 'Stand all the way up between reps',
   startCue: 'Stand tall to start',
   goCue: 'Squat down',
@@ -104,8 +116,9 @@ export const squat: Exercise = {
   id: 'squat',
   name: 'Squats',
   kind: 'reps',
-  camera: 'Camera at hip height, side-on, head to feet in frame',
-  rules: ['Thighs level with the floor', 'Chest up, heels down', 'Stand tall between reps'],
+  plane: 'side',
+  camera: 'Any angle works; from the side or diagonally is best. Head to feet in frame',
+  rules: ['Thighs close to level with the floor', 'Chest up, heels down', 'Stand tall between reps'],
   createTracker: () => new RepCounter(squatSpec),
 };
 
@@ -113,7 +126,8 @@ export const jumpSquat: Exercise = {
   id: 'jump-squat',
   name: 'Jump squats',
   kind: 'reps',
-  camera: 'Side-on, with space above your head for the jump',
-  rules: ['Thighs level with the floor', 'Chest up', 'Both feet leave the floor'],
+  plane: 'side',
+  camera: 'Any angle works, with space above your head for the jump',
+  rules: ['Thighs close to level with the floor', 'Chest up', 'Both feet leave the floor'],
   createTracker: () => new RepCounter(jumpSquatSpec),
 };

@@ -45,10 +45,12 @@ export interface RepSpec<M> {
 
 /** Just enough to reject a glitch: someone re-acquired mid-set never stands still for long. */
 const READY_MS = 100;
-const FAULT_MS = 150;
-const LOST_MS = 500;
+const FAULT_MS = 250;
+const LOST_MS = 700;
 /** After standing up, how long to wait for take-off before deciding there was no jump. */
 const JUMP_WAIT_MS = 400;
+/** Shorter than any real jump, but longer than a one-frame tracking blip. */
+const AIRBORNE_MS = 60;
 /** Knee bend this soon after landing is shock absorption, not a new shallow rep. */
 const LANDING_MS = 350;
 
@@ -59,6 +61,7 @@ interface Attempt {
   endReached: boolean;
   returning: boolean;
   airborne: boolean;
+  liftedAt: number | null;
   fault: Fault | null;
   milestones: Set<string>;
   stoodAt: number | null;
@@ -127,7 +130,12 @@ export class RepCounter<M> implements Tracker {
     }
     for (const s of spec.milestones?.(m) ?? []) a.milestones.add(s);
 
-    if (spec.jump?.isAirborne(m)) a.airborne = true;
+    if (spec.jump?.isAirborne(m)) {
+      a.liftedAt ??= t;
+      if (t - a.liftedAt >= AIRBORNE_MS) a.airborne = true;
+    } else {
+      a.liftedAt = null;
+    }
 
     if (spec.isEnd(m) && !a.airborne) {
       if (a.endReached && a.returning) {
@@ -168,7 +176,7 @@ export class RepCounter<M> implements Tracker {
   private begin(t: number, fromLanding: boolean): void {
     this.phase = 'attempt';
     this.attempt = {
-      startedAt: t, endReached: false, returning: false, airborne: false,
+      startedAt: t, endReached: false, returning: false, airborne: false, liftedAt: null,
       fault: null, milestones: new Set(), stoodAt: null, fromLanding,
     };
   }
